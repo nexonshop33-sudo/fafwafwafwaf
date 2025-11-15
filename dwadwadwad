@@ -1,0 +1,99 @@
+
+
+local player = game.Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local remotes = game:GetService("ReplicatedStorage"):WaitForChild("Remotes")
+
+
+local dragonFolder = workspace:WaitForChild("Characters")
+	:WaitForChild(player.Name)
+	:WaitForChild("Dragons")
+
+-- 🧩 ฟังก์ชันหามังกรตัวแรกใน Dragons
+local function getAutoDragon()
+	local dragons = dragonFolder:GetChildren()
+	if #dragons > 0 then
+		return dragons[1]
+	else
+		return nil
+	end
+end
+
+
+local function reviveDragon(dragonModel)
+	local dragonName = dragonModel.Name
+	local deadFlag = dragonModel:FindFirstChild("Data") and dragonModel.Data:FindFirstChild("Dead")
+
+	if deadFlag and deadFlag.Value == true then
+		print("มังกร", dragonName, "ตาย — กำลังฟื้นคืนชีพ...")
+		local args = { dragonName, "DragonRevivalHeart" }
+
+		local success, err = pcall(function()
+			remotes:WaitForChild("ReviveDragonRemote"):InvokeServer(unpack(args))
+		end)
+
+		if success then
+			print("ฟื้นมังกรสำเร็จ:", dragonName)
+			task.wait(1)
+		else
+			warn("ฟื้นมังกรล้มเหลว:", err)
+		end
+	end
+end
+
+
+local function ensureMountedDragon()
+	local dragonModel = getAutoDragon()
+	if not dragonModel then
+		warn("❌ ไม่พบมังกรใน workspace.Characters." .. player.Name .. ".Dragons")
+		return
+	end
+
+	local targetName = dragonModel.Name
+
+
+	reviveDragon(dragonModel)
+
+
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	local currentSeat = humanoid and humanoid.SeatPart
+	local currentMount = currentSeat and currentSeat:FindFirstAncestorWhichIsA("Model")
+
+	if currentMount and currentMount:IsDescendantOf(dragonFolder) and currentMount.Name == targetName then
+		return 
+	end
+
+
+	local seat = dragonModel:FindFirstChildWhichIsA("Seat", true)
+	if seat then
+		seat:Sit(humanoid)
+		print("ขี่มังกร:", targetName)
+
+		task.wait(1)
+		local flyBtn = player.PlayerGui
+			:WaitForChild("HUDGui")
+			.BottomFrame.CurrentDragonFrame.DragonControlsFrame.Other:FindFirstChild("Fly")
+
+		if flyBtn and flyBtn:FindFirstChild("MouseButton1Down") then
+			firesignal(flyBtn.MouseButton1Down)
+			print("บินแล้ว!")
+		end
+	else
+		warn("⚠️ ไม่พบ Seat ในมังกร:", targetName)
+	end
+end
+
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		pcall(ensureMountedDragon)
+	end
+end)
+
+
+player.CharacterAdded:Connect(function(newChar)
+	task.wait(3)
+	char = newChar
+	pcall(ensureMountedDragon)
+end)
